@@ -21,8 +21,21 @@ import {
 
 export type { FaceLandmarkerResult };
 
-/** Map of MediaPipe blendshape categoryName -> score in [0, 1]. */
-export type Blendshapes = Record<string, number>;
+/** The 52 canonical MediaPipe FaceLandmarker blendshape category names. */
+export const BLENDSHAPE_NAMES = [
+  '_neutral','browDownLeft','browDownRight','browInnerUp','browOuterUpLeft','browOuterUpRight',
+  'cheekPuff','cheekSquintLeft','cheekSquintRight','eyeBlinkLeft','eyeBlinkRight',
+  'eyeLookDownLeft','eyeLookDownRight','eyeLookInLeft','eyeLookInRight','eyeLookOutLeft','eyeLookOutRight',
+  'eyeLookUpLeft','eyeLookUpRight','eyeSquintLeft','eyeSquintRight','eyeWideLeft','eyeWideRight',
+  'jawForward','jawLeft','jawOpen','jawRight','mouthClose','mouthDimpleLeft','mouthDimpleRight',
+  'mouthFrownLeft','mouthFrownRight','mouthFunnel','mouthLeft','mouthLowerDownLeft','mouthLowerDownRight',
+  'mouthPressLeft','mouthPressRight','mouthPucker','mouthRight','mouthRollLower','mouthRollUpper',
+  'mouthShrugLower','mouthShrugUpper','mouthSmileLeft','mouthSmileRight','mouthStretchLeft','mouthStretchRight',
+  'mouthUpperUpLeft','mouthUpperUpRight','noseSneerLeft','noseSneerRight',
+] as const;
+export type BlendshapeName = (typeof BLENDSHAPE_NAMES)[number];
+/** Typed map; absent detector categories are represented as zero. */
+export type Blendshapes = Partial<Record<BlendshapeName, number>> & Record<string, number>;
 
 const WASM_URL =
   'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm';
@@ -120,10 +133,10 @@ export function extractBlendshapes(result: FaceLandmarkerResult): Blendshapes | 
   if (!categories || categories.length === 0) {
     return null;
   }
-  const scores: Blendshapes = {};
+  const scores = Object.fromEntries(BLENDSHAPE_NAMES.map((name) => [name, 0])) as Blendshapes;
   for (const cat of categories) {
-    if (cat.categoryName) {
-      scores[cat.categoryName] = cat.score;
+    if (cat.categoryName && (BLENDSHAPE_NAMES as readonly string[]).includes(cat.categoryName)) {
+      scores[cat.categoryName as BlendshapeName] = Math.max(0, Math.min(1, cat.score));
     }
   }
   return scores;

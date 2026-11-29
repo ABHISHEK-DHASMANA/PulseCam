@@ -80,6 +80,19 @@ export default function CameraView({
       ctx.stroke();
     }
 
+    // Draw a confidence-coloured ring around the face anchor.
+    if (emotion && faceAnchor) {
+      const ringX = mirrored ? W - faceAnchor.x * W : faceAnchor.x * W;
+      const ringY = Math.max(42, faceAnchor.y * H + 95);
+      const radius = Math.min(W, H) * 0.28;
+      ctx.beginPath();
+      ctx.ellipse(ringX, ringY, radius * 0.72, radius, 0, 0, Math.PI * 2);
+      ctx.strokeStyle = EMOTION_META[emotion.label].ringColor;
+      ctx.globalAlpha = 0.25 + emotion.confidence / 140;
+      ctx.lineWidth = 4;
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
     // Draw emotion label & emoji near the face
     if (emotion && faceAnchor) {
       const meta = EMOTION_META[emotion.label];

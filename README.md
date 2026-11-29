@@ -45,20 +45,56 @@ All processing is done locally in TypeScript/WebAssembly. No video frames leave 
 | `welch.ts` | Welch PSD estimate | Welch (1967) |
 | `peaks.ts` | Local maxima with min-distance and prominence thresholds | — |
 | `vitals.ts` | SNR-based Signal Quality Index → confidence & Stress Index | — |
-| `emotion.ts` | MediaPipe blendshape action features → 5-emotion classifier | — |
+| `emotion/` | 52 blendshapes → engineered features → 8-state rules + optional logistic regression | — |
 
 ---
 
-## Facial Emotion Recognition & Mood and Pulse
+## Facial Expression Recognition & Mood and Pulse
 
-PulseCam extracts 52 facial blendshape scores (`0` to `1`) per frame from MediaPipe's `FaceLandmarker` (`outputFaceBlendshapes: true`) with **no external ML model**:
+PulseCam estimates **eight visible facial-expression patterns** from the 52 MediaPipe FaceLandmarker blendshape scores: Happy, Sad, Angry, Surprised, Fear, Disgust, Contempt, and Neutral. It does not read or verify a person's internal feelings.
 
-1. **Feature Extraction** (`src/lib/emotion.ts`): Symmetric blendshapes are averaged into facial action features (`smile`, `frown`, `browDown`, `browUp`, `eyeWide`, `jawOpen`, `noseSneer`, `eyeSquint`, `mouthPress`).
-2. **Scoring**: Weighted linear combinations score `Happy`, `Sad`, `Angry`, `Surprised`, and `Neutral` (clamped to `[0, 1]`).
-3. **Temporal Smoothing**: Scores are smoothed with an exponential moving average (`alpha = 0.25`) and stabilized with a 1-second sliding majority vote to prevent label flickering.
-4. **Per-User Neutral Calibration**: Click **Calibrate neutral face** and relax for 3 seconds. PulseCam averages your resting blendshapes and subtracts that baseline from subsequent frames to remove individual resting-expression bias.
-5. **Estimated Stress Index**: Combines low RMSSD, elevated BPM relative to your session baseline, and facial tension (`browDown + mouthPress + jawClench`) into a `0–100` gauge (`Calm` / `Moderate` / `High`). Marked *estimated, not a medical measure*.
-6. **Emotion Limitations**: Emotion detection reads **facial expressions**, which do not always match how you actually feel. Talking, chewing, extreme lighting, or partial face occlusion can shift blendshape scores. For education and research only.
+### Method
+
+1. **Input:** `FaceLandmarker` runs with `outputFaceBlendshapes: true`. Every frame is converted to a typed 52-category blendshape map.
+2. **Feature engineering:** `src/lib/emotion/features.ts` creates paired left/right averages and maxima, asymmetry values (smile, dimple, brow), and five-frame temporal means and changes for eight informative features.
+3. **Personal normalization:** The calibration wizard uses the median of Neutral samples as the feature baseline and the 90th percentile of expression samples as each feature's peak. Live values are mapped to `[0, 1]` using the baseline-to-peak range.
+4. **Rule classifier:** Eight weighted expression scores are calculated from visible muscle-action cues. Per-expression gains are adjustable. Neutral is selected only when all non-neutral rule scores are below 0.25.
+5. **Learned classifier:** A browser-side multinomial logistic regression uses standardized engineered features, softmax, momentum gradient descent, class balancing, L2 regularization, noisy/scaled/mirrored augmentation, and a held-out validation split. No ML library or server is used.
+6. **Mode selection:** Rule-based is the default before calibration. Once a trained calibration exists, Hybrid is the default; Rule-based, Learned, and Hybrid can be selected.
+7. **Stability:** Probabilities use an EMA (`alpha = 0.3`). A challenger must lead by at least 0.1 for 400 ms before the displayed label changes.
+8. **Mood and Pulse:** The timeline records the visible-expression label with BPM and RMSSD. Session summaries report time share and average BPM/RMSSD per expression; CSV exports include all eight states.
+
+### Muscle-cue guide
+
+| Expression | Main visible cues |
+|---|---|
+| Happy | Symmetric smile, raised cheeks, some eye squint |
+| Sad | Frown, inner brows raised, lower-lip/chin action, downward gaze |
+| Angry | Brows lowered, narrowed eyes, pressed lips, nose sneer; smile reduces the score |
+| Surprised | Outer/inner brows raised, wide eyes, open jaw |
+| Fear | Inner brows raised, very wide eyes, sideways mouth stretch, slight jaw opening |
+| Disgust | Nose sneer, upper lip raised, brows lowered, mouth lower/upper action |
+| Contempt | One-sided smile/dimple asymmetry (a smirk) |
+| Neutral | Low activation across the other seven expression scores |
+
+### Guided calibration
+
+1. Start the camera and open **Guided emotion calibration** on the Measure page.
+2. Follow the eight expression steps in order (Neutral, Happy, Sad, Angry, Surprised, Fear, Disgust, Contempt).
+3. For each expression, perform three repetitions. Each repetition has a 3-second countdown followed by a 3-second recording.
+4. The live pose-strength meter shows the target rule score. Frames are retained only when the target score is above 0.35; the wizard prompts **Exaggerate more** when it is low.
+5. Use **Retake this emotion** if needed. Adjust per-emotion gains, train the learned model, and inspect accuracy, per-class precision/recall, and the confusion matrix.
+6. Use Export/Import profile to move the numeric calibration profile between browsers, or Reset to clear it.
+
+Calibration profiles are kept in browser `localStorage`. They contain numeric blendshape samples and model parameters, not camera frames or video.
+
+### Evaluation
+
+The Vitest suite covers baseline/peak normalization, synthetic rule wins for all eight expressions (including Fear vs. Surprise and Contempt vs. Happy), logistic regression on a separable synthetic dataset, and hysteresis under noisy input. The wizard reports held-out validation accuracy, per-class precision/recall, and a confusion matrix for the user's calibration samples. These are calibration-set metrics, not a guarantee of real-world emotion accuracy.
+
+### Limitations
+
+**Facial expressions do not always match true feelings, and results depend on the individual.** Lighting, camera angle, facial hair, makeup, face shape, culture, voluntary posing, speech, and occlusion can change blendshape scores. Fear, Surprise, Sadness, and Disgust can overlap visually. This is an experimental expression-estimation feature, not a psychological assessment or medical tool.
 
 ### Key References
 

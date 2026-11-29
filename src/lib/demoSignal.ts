@@ -49,39 +49,22 @@ export function getDemoSample(tMs: number): Sample {
 }
 
 /**
- * Generate synthetic blendshapes for demo mode so emotion and stress UI
- * can be demonstrated without a camera. Cycles gently through Neutral,
- * Happy, and Surprised every ~12 seconds.
+ * Generate demo blendshapes that cycle through all eight expression classes.
+ * This is illustrative synthetic input, not a representation of a real face.
  */
 export function getDemoBlendshapes(tMs: number): Blendshapes {
-  const phase = (tMs / 1000) % 18;
-  if (phase < 6) {
-    // Neutral
-    return {
-      mouthSmileLeft: 0.05,
-      mouthSmileRight: 0.05,
-      eyeSquintLeft: 0.05,
-      eyeSquintRight: 0.05,
-      browInnerUp: 0.02,
-      jawOpen: 0.02,
-    };
+  const stage = Math.floor((tMs / 1000) % 32 / 4);
+  const b: Blendshapes = {};
+  const pair = (left: string, right: string, value: number): void => { b[left]=value; b[right]=value; };
+  switch (stage) {
+    case 0: break; // Neutral
+    case 1: pair('mouthSmileLeft','mouthSmileRight',0.95);pair('cheekSquintLeft','cheekSquintRight',0.8);break;
+    case 2: pair('mouthFrownLeft','mouthFrownRight',0.9);b.browInnerUp=0.85;b.mouthShrugLower=0.7;pair('eyeLookDownLeft','eyeLookDownRight',0.6);break;
+    case 3: pair('browDownLeft','browDownRight',0.9);pair('eyeSquintLeft','eyeSquintRight',0.85);pair('mouthPressLeft','mouthPressRight',0.8);pair('noseSneerLeft','noseSneerRight',0.65);break;
+    case 4: pair('browOuterUpLeft','browOuterUpRight',0.95);b.browInnerUp=0.35;pair('eyeWideLeft','eyeWideRight',0.9);b.jawOpen=0.8;break;
+    case 5: b.browInnerUp=0.9;pair('eyeWideLeft','eyeWideRight',0.95);pair('mouthStretchLeft','mouthStretchRight',0.85);b.jawOpen=0.25;pair('eyeLookUpLeft','eyeLookUpRight',0.5);break;
+    case 6: pair('noseSneerLeft','noseSneerRight',0.95);pair('mouthUpperUpLeft','mouthUpperUpRight',0.9);pair('browDownLeft','browDownRight',0.35);b.mouthShrugUpper=0.7;break;
+    case 7: b.mouthSmileLeft=0.9;b.mouthSmileRight=0.05;b.mouthDimpleLeft=0.8;b.mouthDimpleRight=0.05;break;
   }
-  if (phase < 12) {
-    // Happy
-    return {
-      mouthSmileLeft: 0.78,
-      mouthSmileRight: 0.76,
-      eyeSquintLeft: 0.45,
-      eyeSquintRight: 0.44,
-    };
-  }
-  // Surprised
-  return {
-    browInnerUp: 0.72,
-    browOuterUpLeft: 0.68,
-    browOuterUpRight: 0.7,
-    eyeWideLeft: 0.65,
-    eyeWideRight: 0.64,
-    jawOpen: 0.58,
-  };
+  return b;
 }

@@ -100,16 +100,10 @@ export function computeEmotionSummary(timeline: TimelinePoint[]): {
   summary: EmotionSummaryMap;
   dominantEmotion: EmotionLabel;
 } {
-  const buckets: Record<
-    EmotionLabel,
-    { count: number; bpmSum: number; rmssdSum: number; rmssdCount: number }
-  > = {
-    Happy: { count: 0, bpmSum: 0, rmssdSum: 0, rmssdCount: 0 },
-    Sad: { count: 0, bpmSum: 0, rmssdSum: 0, rmssdCount: 0 },
-    Angry: { count: 0, bpmSum: 0, rmssdSum: 0, rmssdCount: 0 },
-    Surprised: { count: 0, bpmSum: 0, rmssdSum: 0, rmssdCount: 0 },
-    Neutral: { count: 0, bpmSum: 0, rmssdSum: 0, rmssdCount: 0 },
-  };
+  const buckets = Object.fromEntries(
+    EMOTION_LABELS.map((label) => [label, { count: 0, bpmSum: 0, rmssdSum: 0, rmssdCount: 0 }])
+  ) as Record<EmotionLabel, { count: number; bpmSum: number; rmssdSum: number; rmssdCount: number }>;
+
 
   for (const pt of timeline) {
     const b = buckets[pt.emotion] ?? buckets.Neutral;
@@ -188,7 +182,7 @@ export function generateMoodPulseInsight(
 /** Export sessions as CSV string. */
 export function exportCSV(sessions: SessionRecord[]): string {
   const header =
-    'Date,Duration(s),AvgBPM,MinBPM,MaxBPM,BreathingRPM,RMSSD,SDNN,Confidence(%),Method,ReferenceBPM,DominantEmotion,AvgStressIndex,Happy(%),Sad(%),Angry(%),Surprised(%),Neutral(%)';
+    'Date,Duration(s),AvgBPM,MinBPM,MaxBPM,BreathingRPM,RMSSD,SDNN,Confidence(%),Method,ReferenceBPM,DominantEmotion,AvgStressIndex,Happy(%),Sad(%),Angry(%),Surprised(%),Fear(%),Disgust(%),Contempt(%),Neutral(%)';
   const rows = sessions.map((s) =>
     [
       s.date,
@@ -208,6 +202,9 @@ export function exportCSV(sessions: SessionRecord[]): string {
       s.emotionSummary?.Sad.percent ?? '',
       s.emotionSummary?.Angry.percent ?? '',
       s.emotionSummary?.Surprised.percent ?? '',
+      s.emotionSummary?.Fear.percent ?? '',
+      s.emotionSummary?.Disgust.percent ?? '',
+      s.emotionSummary?.Contempt.percent ?? '',
       s.emotionSummary?.Neutral.percent ?? '',
     ].join(',')
   );

@@ -36,7 +36,12 @@ import {
   averageBlendshapes,
   EmotionSmoother,
   type EmotionResult,
+  EMOTION_LABELS,
 } from '../lib/emotion';
+import { extractFeatures, TemporalFeatureTracker, type EngineeredFeatures } from '../lib/emotion/features';
+import { normalizeFeatures } from '../lib/emotion';
+import { predictEmotion, type LogisticModel } from '../lib/emotion/model';
+import { DEFAULT_EMOTION_GAINS, type EmotionGains } from '../lib/emotion/types';
 import { getDemoSample, getDemoBlendshapes } from '../lib/demoSignal';
 import {
   saveSession,
@@ -54,6 +59,14 @@ const CALIBRATION_MS = 3000;     // 3-second neutral face calibration
 const BPM_EMA_ALPHA = 0.3;
 /** Max jump (BPM) in one second before we start a 3-second counter. */
 const MAX_JUMP_BPM = 15;
+
+interface EmotionProfileRuntime {
+  gains?: EmotionGains;
+  model?: LogisticModel;
+  baseline?: Partial<Record<keyof EngineeredFeatures, number>>;
+  peaks?: Partial<Record<keyof EngineeredFeatures, number>>;
+}
+
 
 export interface FaceAnchor {
   /** Normalized [0, 1] x coordinate of top-center of face. */
@@ -87,6 +100,7 @@ export interface UseVitalsState {
   isCalibrating: boolean;
   calibrationProgress: number;
   hasBaseline: boolean;
+  liveBlendshapes: Blendshapes | null;
 }
 
 export interface UseVitalsActions {
@@ -122,7 +136,10 @@ export function useVitals(): UseVitalsReturn {
   const baselineBpmRef = useRef<number | null>(null);
 
   // Emotion & calibration state
-  const emotionSmootherRef = useRef(new EmotionSmoother(0.25, 1000));
+  const emotionSmootherRef = useRef(new EmotionSmoother(0.3, 400, 0.1));
+  const temporalTrackerRef = useRef(new TemporalFeatureTracker(5));
+  const emotionProfileRawRef = useRef('');
+  const emotionProfileRef = useRef<EmotionProfileRuntime | null>(null);
   const latestEmotionRef = useRef<EmotionResult | null>(null);
   const facialTensionRef = useRef<number>(0);
   const baselineBlendshapesRef = useRef<Blendshapes | null>(null);
@@ -157,6 +174,7 @@ export function useVitals(): UseVitalsReturn {
     isCalibrating: false,
     calibrationProgress: 0,
     hasBaseline: false,
+    liveBlendshapes: null,
   });
 
   const methodRef = useRef<Method>('pos');
@@ -333,6 +351,7 @@ export function useVitals(): UseVitalsReturn {
 
   // ── Process blendshapes helper ────────────────────────────────────────────
   const processBlendshapes = useCallback((bs: Blendshapes, now: number) => {
+    setState((prev) => ({ ...prev, liveBlendshapes: bs }));
     // Handle 3-second neutral calibration
     if (calibratingStartRef.current !== null) {
       const elapsed = now - calibratingStartRef.current;
@@ -358,8 +377,39 @@ export function useVitals(): UseVitalsReturn {
       }
     }
 
-    const raw = classifyEmotion(bs, baselineBlendshapesRef.current);
-    const smoothed = emotionSmootherRef.current.update(raw, now);
+    let profile = emotionProfileRef.current;
+    let mode: 'rule' | 'learned' | 'hybrid' = 'rule';
+    try {
+      const storedProfile = localStorage.getItem('pulsecam_emotion_profile_v2') || '';
+      if (storedProfile !== emotionProfileRawRef.current) {
+        emotionProfileRawRef.current = storedProfile;
+        emotionProfileRef.current = storedProfile ? JSON.parse(storedProfile) as EmotionProfileRuntime : null;
+      }
+      profile = emotionProfileRef.current;
+      mode = (localStorage.getItem('pulsecam_emotion_mode') as typeof mode) ||
+        (profile?.model ? 'hybrid' : 'rule');
+    } catch { profile = null; }
+    const engineered = extractFeatures(bs);
+    const modelFeatures = profile?.baseline && profile?.peaks ? normalizeFeatures(engineered, profile.baseline, profile.peaks) : engineered;
+    const temporal = temporalTrackerRef.current.update(modelFeatures);
+    const raw = classifyEmotion(bs, baselineBlendshapesRef.current, profile?.gains ?? DEFAULT_EMOTION_GAINS, profile?.baseline && profile?.peaks ? {baseline:profile.baseline,peaks:profile.peaks} : undefined);
+    let selected = raw;
+    if (profile?.model && mode !== 'rule') {
+      const learned = predictEmotion(profile.model, modelFeatures, temporal);
+      const scores = Object.fromEntries(EMOTION_LABELS.map(label => [
+        label, mode === 'learned' ? learned[label] : (raw.scores[label] + learned[label]) / 2,
+      ])) as typeof raw.scores;
+      const ranked = [...EMOTION_LABELS].sort((a,b)=>scores[b]-scores[a]);
+      const winner = ranked[0];
+      const max = Math.max(0.0001,scores[winner]);
+      selected = {
+        ...raw, label: winner, scores, rawScores: raw.rawScores,
+        top2: ranked.slice(0,2).map(label=>({label,score:scores[label]})),
+        displayBars: Object.fromEntries(EMOTION_LABELS.map(label=>[label,Math.round(scores[label]/max*100)])) as typeof raw.displayBars,
+        confidence: Math.round(scores[winner]*100),
+      };
+    }
+    const smoothed = emotionSmootherRef.current.update(selected, now);
     latestEmotionRef.current = smoothed;
     facialTensionRef.current = computeFacialTension(
       bs,
@@ -487,6 +537,7 @@ export function useVitals(): UseVitalsReturn {
     baselineBpmRef.current = null;
     noseTipRef.current = { times: [], xs: [] };
     emotionSmootherRef.current.reset();
+    temporalTrackerRef.current.reset();
     latestEmotionRef.current = null;
     timelineRef.current = [];
     sessionStartRef.current = performance.now();
@@ -595,6 +646,7 @@ export function useVitals(): UseVitalsReturn {
     setState((prev) => ({
       ...prev,
       hasBaseline: false,
+      liveBlendshapes: null,
     }));
   }, []);
 

@@ -11,6 +11,7 @@ import PulseWaveform from './PulseWaveform';
 import SpectrumChart from './SpectrumChart';
 import EmotionPanel from './EmotionPanel';
 import EmotionTimeline from './EmotionTimeline';
+import CalibrationWizard from './CalibrationWizard';
 import SessionSummary from './SessionSummary';
 import CompareMode from './CompareMode';
 import { useVitals } from '../hooks/useVitals';
@@ -37,6 +38,7 @@ export default function MeasurePage(): React.ReactElement {
     isCalibrating,
     calibrationProgress,
     hasBaseline,
+    liveBlendshapes,
     videoRef,
     start,
     stop,
@@ -269,7 +271,9 @@ export default function MeasurePage(): React.ReactElement {
             onResetCalibration={resetCalibration}
             stressIndex={vitals?.stressIndex ?? null}
             stressLabel={vitals?.stressLabel ?? null}
+            debugBlendshapes={liveBlendshapes}
           />
+          <CalibrationWizard liveBlendshapes={liveBlendshapes} />
         </div>
 
         {/* Right: Vitals, waveform, spectrum, Mood & Pulse timeline, Compare */}

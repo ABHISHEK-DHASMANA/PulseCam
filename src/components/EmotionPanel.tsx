@@ -10,6 +10,8 @@ import {
   type EmotionResult,
 } from '../lib/emotion';
 import type { StressLabel } from '../lib/signal/vitals';
+import type { Blendshapes } from '../lib/faceTracker';
+import { extractFeatures } from '../lib/emotion/features';
 
 interface EmotionPanelProps {
   emotion: EmotionResult | null;
@@ -21,6 +23,7 @@ interface EmotionPanelProps {
   onResetCalibration: () => void;
   stressIndex: number | null;
   stressLabel: StressLabel | null;
+  debugBlendshapes?: Blendshapes | null;
 }
 
 export default function EmotionPanel({
@@ -33,10 +36,14 @@ export default function EmotionPanel({
   onResetCalibration,
   stressIndex,
   stressLabel,
+  debugBlendshapes = null,
 }: EmotionPanelProps): React.ReactElement {
   const activeLabel = emotion?.label ?? 'Neutral';
   const meta = EMOTION_META[activeLabel];
 
+  const [debugOpen, setDebugOpen] = React.useState(false);
+  const features = debugBlendshapes ? extractFeatures(debugBlendshapes) : null;
+  const topBlendshapes = debugBlendshapes ? Object.entries(debugBlendshapes).sort((a,b)=>b[1]-a[1]).slice(0,12) : [];
   const stressColor =
     stressLabel === 'Calm'
       ? 'text-emerald-400'
@@ -95,7 +102,7 @@ export default function EmotionPanel({
       {/* Big active emotion + Stress Index */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div className="bg-slate-800/70 rounded-xl p-3 flex items-center gap-3">
-          <div className="text-4xl" aria-hidden="true">
+          <div className="text-5xl transition-all duration-300" aria-hidden="true" style={{transform:`scale(${1+(emotion?.confidence ?? 0)/500})`,filter:`drop-shadow(0 0 ${Math.round((emotion?.confidence ?? 0)/12)}px ${meta.color})`}}>
             {isRunning && emotion ? meta.emoji : '😐'}
           </div>
           <div>
@@ -149,11 +156,12 @@ export default function EmotionPanel({
         </div>
       </div>
 
-      {/* 5 horizontal confidence bars */}
+      {emotion?.top2?.length ? <p className="text-xs text-cyan-300">{emotion.top2.map(x=>`${x.label} ${Math.round(x.score*100)}%`).join(' · ')}</p> : null}
+      {/* Eight horizontal confidence bars, scaled against the winner */}
+
       <div className="space-y-2">
         {EMOTION_LABELS.map((label) => {
-          const score = isRunning && emotion ? emotion.scores[label] : 0;
-          const pct = Math.round(score * 100);
+          const pct = isRunning && emotion ? emotion.displayBars[label] : 0;
           const m = EMOTION_META[label];
           return (
             <div key={label} className="flex items-center gap-2 text-xs">
@@ -175,7 +183,17 @@ export default function EmotionPanel({
         })}
       </div>
 
+      <div className="border-t border-slate-800 pt-2">
+        <button onClick={()=>setDebugOpen(v=>!v)} className="text-xs text-slate-400 hover:text-slate-200">{debugOpen?'▾ Hide':'▸ Show'} live emotion debug</button>
+        {debugOpen && <div className="mt-3 grid sm:grid-cols-3 gap-3 text-[10px]">
+          <div><p className="text-slate-400 font-semibold mb-1">Top 12 blendshapes</p>{topBlendshapes.map(([k,v])=><div key={k} className="flex justify-between text-slate-300"><span>{k}</span><span>{v.toFixed(3)}</span></div>)}</div>
+          <div><p className="text-slate-400 font-semibold mb-1">Engineered features</p>{features && Object.entries(features).slice(0,32).map(([k,v])=><div key={k} className="flex justify-between text-slate-300"><span>{k}</span><span>{v.toFixed(3)}</span></div>)}</div>
+          <div><p className="text-slate-400 font-semibold mb-1">Raw 8 scores</p>{emotion && EMOTION_LABELS.map(k=><div key={k} className="flex justify-between text-slate-300"><span>{k}</span><span>{emotion.rawScores[k].toFixed(3)}</span></div>)}</div>
+        </div>}
+      </div>
+
       {/* Privacy & honesty note */}
+
       <p className="text-[11px] text-slate-500 leading-relaxed border-t border-slate-800 pt-2.5">
         Emotion detection reads facial expressions, which do not always match
         how you actually feel. All processing stays on-device; only numeric

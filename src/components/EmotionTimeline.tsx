@@ -14,7 +14,7 @@ import {
   ReferenceArea,
   ResponsiveContainer,
 } from 'recharts';
-import { EMOTION_META, type EmotionLabel } from '../lib/emotion';
+import { EMOTION_META, EMOTION_LABELS, type EmotionLabel } from '../lib/emotion';
 import type { TimelinePoint } from '../lib/storage';
 
 interface EmotionTimelineProps {
@@ -87,7 +87,7 @@ export default function EmotionTimeline({
           Mood &amp; Pulse Timeline
         </span>
         <div className="flex flex-wrap gap-2 text-[11px] text-slate-400">
-          {(['Happy', 'Surprised', 'Sad', 'Angry', 'Neutral'] as EmotionLabel[]).map(
+          {EMOTION_LABELS.map(
             (e) => (
               <span key={e} className="flex items-center gap-1">
                 <span

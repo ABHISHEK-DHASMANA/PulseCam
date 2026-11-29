@@ -41,6 +41,7 @@ export interface EngineeredFeatures {
   eyeBlink: number;
   noseSneer: number;
   mouthPress: number;
+  mouthPressLower: number;
   mouthStretch: number;
   mouthUpperUp: number;
   mouthLowerDown: number;
@@ -98,6 +99,7 @@ export const BASE_FEATURE_KEYS: (keyof EngineeredFeatures)[] = [
   'eyeBlink',
   'noseSneer',
   'mouthPress',
+  'mouthPressLower',
   'mouthStretch',
   'mouthUpperUp',
   'mouthLowerDown',
@@ -202,6 +204,7 @@ export function extractFeatures(bs: Blendshapes): EngineeredFeatures {
     eyeBlink: eyeBlinkP.avg,
     noseSneer: noseSneerP.avg,
     mouthPress: mouthPressP.avg,
+    mouthPressLower: clamp01(mouthPressP.avg * mouthLowerDownP.avg),
     mouthStretch: mouthStretchP.avg,
     mouthUpperUp: mouthUpperUpP.avg,
     mouthLowerDown: mouthLowerDownP.avg,
