@@ -66,6 +66,15 @@ export interface EmotionResult {
   confidence: number;
 }
 
+export interface EmotionDebugInfo {
+  faceFound: boolean;
+  blendshapeCount: number;
+  mode: ClassifierMode;
+  calibrationProfileLoaded: boolean;
+  beforeSmoothing: EmotionScores | null;
+  afterSmoothing: EmotionScores | null;
+}
+
 export interface EmotionMeta {
   emoji: string;
   color: string;

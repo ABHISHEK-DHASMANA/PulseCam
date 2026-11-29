@@ -29,6 +29,31 @@ export const BLENDSHAPE_NAMES: readonly string[] = [
   'mouthUpperUpLeft', 'mouthUpperUpRight', 'noseSneerLeft', 'noseSneerRight',
 ];
 
+/** Raw category names required by the expression feature extractor. */
+export const REQUIRED_EMOTION_BLENDSHAPES = [
+  'mouthSmileLeft', 'mouthSmileRight', 'mouthFrownLeft', 'mouthFrownRight',
+  'browDownLeft', 'browDownRight', 'browInnerUp', 'browOuterUpLeft', 'browOuterUpRight',
+  'eyeWideLeft', 'eyeWideRight', 'eyeSquintLeft', 'eyeSquintRight',
+  'eyeBlinkLeft', 'eyeBlinkRight', 'noseSneerLeft', 'noseSneerRight',
+  'jawOpen', 'jawForward', 'mouthPressLeft', 'mouthPressRight',
+  'mouthStretchLeft', 'mouthStretchRight', 'mouthShrugLower', 'mouthShrugUpper',
+  'mouthRollLower', 'mouthRollUpper', 'mouthPucker', 'mouthFunnel',
+  'mouthUpperUpLeft', 'mouthUpperUpRight', 'mouthLowerDownLeft', 'mouthLowerDownRight',
+  'mouthDimpleLeft', 'mouthDimpleRight', 'cheekSquintLeft', 'cheekSquintRight',
+  'eyeLookDownLeft', 'eyeLookDownRight', 'eyeLookUpLeft', 'eyeLookUpRight', 'mouthClose',
+] as const;
+
+const warnedMissingFeatureNames = new Set<string>();
+
+function readBlendshape(bs: Blendshapes, name: string): number {
+  if (!Object.prototype.hasOwnProperty.call(bs, name) && !warnedMissingFeatureNames.has(name)) {
+    warnedMissingFeatureNames.add(name);
+    console.warn(`[PulseCam] Required blendshape "${name}" is missing from feature input; defaulting it to 0.`);
+  }
+  const value = bs?.[name] ?? 0;
+  return Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0;
+}
+
 export interface EngineeredFeatures {
   // Paired averages (0..1)
   smile: number;
@@ -163,8 +188,8 @@ function clamp01(v: number): number {
 }
 
 function pair(bs: Blendshapes, leftKey: string, rightKey: string): { avg: number; max: number; diff: number } {
-  const l = clamp01(bs[leftKey] ?? 0);
-  const r = clamp01(bs[rightKey] ?? 0);
+  const l = readBlendshape(bs, leftKey);
+  const r = readBlendshape(bs, rightKey);
   return {
     avg: (l + r) / 2,
     max: Math.max(l, r),
@@ -197,7 +222,7 @@ export function extractFeatures(bs: Blendshapes): EngineeredFeatures {
     smile: smileP.avg,
     frown: frownP.avg,
     browDown: browDownP.avg,
-    browInnerUp: clamp01(bs.browInnerUp ?? 0),
+    browInnerUp: readBlendshape(bs, 'browInnerUp'),
     browOuterUp: browOuterUpP.avg,
     eyeWide: eyeWideP.avg,
     eyeSquint: eyeSquintP.avg,
@@ -208,16 +233,16 @@ export function extractFeatures(bs: Blendshapes): EngineeredFeatures {
     mouthStretch: mouthStretchP.avg,
     mouthUpperUp: mouthUpperUpP.avg,
     mouthLowerDown: mouthLowerDownP.avg,
-    mouthShrugLower: clamp01(bs.mouthShrugLower ?? 0),
-    mouthShrugUpper: clamp01(bs.mouthShrugUpper ?? 0),
-    mouthRollLower: clamp01(bs.mouthRollLower ?? 0),
-    mouthRollUpper: clamp01(bs.mouthRollUpper ?? 0),
-    mouthPucker: clamp01(bs.mouthPucker ?? 0),
-    mouthFunnel: clamp01(bs.mouthFunnel ?? 0),
+    mouthShrugLower: readBlendshape(bs, 'mouthShrugLower'),
+    mouthShrugUpper: readBlendshape(bs, 'mouthShrugUpper'),
+    mouthRollLower: readBlendshape(bs, 'mouthRollLower'),
+    mouthRollUpper: readBlendshape(bs, 'mouthRollUpper'),
+    mouthPucker: readBlendshape(bs, 'mouthPucker'),
+    mouthFunnel: readBlendshape(bs, 'mouthFunnel'),
     mouthDimple: mouthDimpleP.avg,
     cheekSquint: cheekSquintP.avg,
-    jawOpen: clamp01(bs.jawOpen ?? 0),
-    jawForward: clamp01(bs.jawForward ?? 0),
+    jawOpen: readBlendshape(bs, 'jawOpen'),
+    jawForward: readBlendshape(bs, 'jawForward'),
     eyeLookDown: eyeLookDownP.avg,
     eyeLookUp: eyeLookUpP.avg,
 
@@ -238,9 +263,9 @@ export function extractFeatures(bs: Blendshapes): EngineeredFeatures {
     eyeLookDownMax: eyeLookDownP.max,
     eyeLookUpMax: eyeLookUpP.max,
 
-    mouthSmileLeft: clamp01(bs.mouthSmileLeft ?? 0),
-    mouthSmileRight: clamp01(bs.mouthSmileRight ?? 0),
-    mouthClose: clamp01(bs.mouthClose ?? 0),
+    mouthSmileLeft: readBlendshape(bs, 'mouthSmileLeft'),
+    mouthSmileRight: readBlendshape(bs, 'mouthSmileRight'),
+    mouthClose: readBlendshape(bs, 'mouthClose'),
 
     asymSmile: smileP.diff,
     asymDimple: mouthDimpleP.diff,

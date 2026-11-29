@@ -39,6 +39,7 @@ export default function MeasurePage(): React.ReactElement {
     calibrationProgress,
     hasBaseline,
     liveBlendshapes,
+    emotionDebug,
     videoRef,
     start,
     stop,
@@ -49,6 +50,7 @@ export default function MeasurePage(): React.ReactElement {
     stopTest,
     calibrateNeutral,
     resetCalibration,
+    resetEmotionProfile,
   } = vitalsState;
 
   const [showSummary, setShowSummary] = useState(false);
@@ -272,6 +274,8 @@ export default function MeasurePage(): React.ReactElement {
             stressIndex={vitals?.stressIndex ?? null}
             stressLabel={vitals?.stressLabel ?? null}
             debugBlendshapes={liveBlendshapes}
+            debugInfo={emotionDebug}
+            onResetEmotionProfile={resetEmotionProfile}
           />
           <CalibrationWizard liveBlendshapes={liveBlendshapes} />
         </div>

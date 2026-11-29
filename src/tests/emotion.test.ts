@@ -3,9 +3,9 @@ import { classifyEmotion, EmotionSmoother, normalizeFeatures } from '../lib/emot
 import { extractFeatures, type EngineeredFeatures } from '../lib/emotion/features';
 import { trainEmotionModel, predictEmotion, type TrainingSample } from '../lib/emotion/model';
 import { EMOTION_LABELS, type EmotionLabel } from '../lib/emotion/types';
-import type { Blendshapes } from '../lib/faceTracker';
+import { BLENDSHAPE_NAMES, type Blendshapes } from '../lib/faceTracker';
 
-const empty = (): Blendshapes => ({});
+const empty = (): Blendshapes => Object.fromEntries(BLENDSHAPE_NAMES.map((name) => [name, 0])) as Blendshapes;
 const setPair = (b: Blendshapes, left: string, right: string, value: number) => { b[left]=value; b[right]=value; };
 const synthetic = (label: EmotionLabel): Blendshapes => {
   const b=empty();
@@ -50,6 +50,15 @@ describe('personal normalization',()=>{
     expect(normalizeFeatures({...features,smile:0.2},baseline,peaks).smile).toBe(0);
     expect(normalizeFeatures({...features,smile:0.8},baseline,peaks).smile).toBeCloseTo(1,2);
   });
+
+  it('falls back to raw scaling instead of zeroing features for an invalid or degenerate range', () => {
+    const features = extractFeatures({ mouthSmileLeft: 0.8, mouthSmileRight: 0.8 });
+    const baseline = { ...features, smile: 0.8 };
+    const equalPeaks = { ...features, smile: 0.8 };
+    expect(normalizeFeatures(features, baseline, equalPeaks).smile).toBe(1);
+    const invalidBaseline = { ...baseline, smile: Number.NaN };
+    expect(normalizeFeatures(features, invalidBaseline, { ...equalPeaks, smile: 0.9 }).smile).toBe(1);
+  });
 });
 
 describe('learned classifier',()=>{
@@ -79,5 +88,29 @@ describe('hysteresis',()=>{
     let result=smoother.update(happy,800);
     for(let t=900;t<=1400;t+=100) result=smoother.update(happy,t);
     expect(result.label).toBe('Happy');
+  });
+});
+
+describe('uncalibrated live emotion pipeline', () => {
+  const runLiveFrames = (input: Partial<Blendshapes>): EmotionLabel => {
+    const blendshapes = Object.assign(empty(), input) as Blendshapes;
+    const smoother = new EmotionSmoother(0.3, 400, 0.1);
+    let result = classifyEmotion(blendshapes, null, undefined, undefined);
+    for (let timestamp = 0; timestamp <= 500; timestamp += 100) {
+      result = smoother.update(classifyEmotion(blendshapes, null, undefined, undefined), timestamp);
+    }
+    return result.label;
+  };
+
+  it('detects a symmetric smile as Happy without a calibration profile', () => {
+    expect(runLiveFrames({ mouthSmileLeft: 0.8, mouthSmileRight: 0.8 })).toBe('Happy');
+  });
+
+  it('detects wide eyes, raised inner brows and an open jaw as Surprised without calibration', () => {
+    expect(runLiveFrames({ jawOpen: 0.7, browInnerUp: 0.6, eyeWideLeft: 0.6, eyeWideRight: 0.6 })).toBe('Surprised');
+  });
+
+  it('detects lowered brows and pressed lips as Angry without calibration', () => {
+    expect(runLiveFrames({ browDownLeft: 0.7, browDownRight: 0.7, mouthPressLeft: 0.5, mouthPressRight: 0.5 })).toBe('Angry');
   });
 });

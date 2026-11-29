@@ -8,6 +8,7 @@ import {
   EMOTION_LABELS,
   EMOTION_META,
   type EmotionResult,
+  type EmotionDebugInfo,
 } from '../lib/emotion';
 import type { StressLabel } from '../lib/signal/vitals';
 import type { Blendshapes } from '../lib/faceTracker';
@@ -24,6 +25,8 @@ interface EmotionPanelProps {
   stressIndex: number | null;
   stressLabel: StressLabel | null;
   debugBlendshapes?: Blendshapes | null;
+  debugInfo?: EmotionDebugInfo;
+  onResetEmotionProfile: () => void;
 }
 
 export default function EmotionPanel({
@@ -37,13 +40,15 @@ export default function EmotionPanel({
   stressIndex,
   stressLabel,
   debugBlendshapes = null,
+  debugInfo,
+  onResetEmotionProfile,
 }: EmotionPanelProps): React.ReactElement {
   const activeLabel = emotion?.label ?? 'Neutral';
   const meta = EMOTION_META[activeLabel];
 
   const [debugOpen, setDebugOpen] = React.useState(false);
   const features = debugBlendshapes ? extractFeatures(debugBlendshapes) : null;
-  const topBlendshapes = debugBlendshapes ? Object.entries(debugBlendshapes).sort((a,b)=>b[1]-a[1]).slice(0,12) : [];
+  const topBlendshapes = debugBlendshapes ? Object.entries(debugBlendshapes).sort((a,b)=>b[1]-a[1]).slice(0,10) : [];
   const stressColor =
     stressLabel === 'Calm'
       ? 'text-emerald-400'
@@ -184,11 +189,23 @@ export default function EmotionPanel({
       </div>
 
       <div className="border-t border-slate-800 pt-2">
-        <button onClick={()=>setDebugOpen(v=>!v)} className="text-xs text-slate-400 hover:text-slate-200">{debugOpen?'▾ Hide':'▸ Show'} live emotion debug</button>
-        {debugOpen && <div className="mt-3 grid sm:grid-cols-3 gap-3 text-[10px]">
-          <div><p className="text-slate-400 font-semibold mb-1">Top 12 blendshapes</p>{topBlendshapes.map(([k,v])=><div key={k} className="flex justify-between text-slate-300"><span>{k}</span><span>{v.toFixed(3)}</span></div>)}</div>
-          <div><p className="text-slate-400 font-semibold mb-1">Engineered features</p>{features && Object.entries(features).slice(0,32).map(([k,v])=><div key={k} className="flex justify-between text-slate-300"><span>{k}</span><span>{v.toFixed(3)}</span></div>)}</div>
-          <div><p className="text-slate-400 font-semibold mb-1">Raw 8 scores</p>{emotion && EMOTION_LABELS.map(k=><div key={k} className="flex justify-between text-slate-300"><span>{k}</span><span>{emotion.rawScores[k].toFixed(3)}</span></div>)}</div>
+        <button onClick={()=>setDebugOpen(v=>!v)} className="text-xs text-slate-400 hover:text-slate-200">{debugOpen?'▾ Hide':'▸ Show'} Debug</button>
+        {debugOpen && <div className="mt-3 space-y-3 text-[10px]">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-slate-300">
+            <div className="rounded-lg bg-slate-800 p-2"><span className="text-slate-500">Face found</span><p className={debugInfo?.faceFound ? 'text-emerald-300 font-semibold' : 'text-rose-300 font-semibold'}>{debugInfo?.faceFound ? 'Yes' : 'No'}</p></div>
+            <div className="rounded-lg bg-slate-800 p-2"><span className="text-slate-500">Blendshapes received</span><p className="font-semibold">{debugInfo?.blendshapeCount ?? Object.keys(debugBlendshapes ?? {}).length} / 52</p></div>
+            <div className="rounded-lg bg-slate-800 p-2"><span className="text-slate-500">Active mode</span><p className="font-semibold">{debugInfo?.mode ?? 'rule'}</p></div>
+            <div className="rounded-lg bg-slate-800 p-2"><span className="text-slate-500">Calibration profile</span><p className={debugInfo?.calibrationProfileLoaded ? 'text-emerald-300 font-semibold' : 'text-amber-300 font-semibold'}>{debugInfo?.calibrationProfileLoaded ? 'Loaded' : 'Default rules'}</p></div>
+          </div>
+          <div className="grid sm:grid-cols-2 gap-3">
+            <div><p className="text-slate-400 font-semibold mb-1">Top 10 live blendshapes</p>{topBlendshapes.length ? topBlendshapes.map(([k,v])=><div key={k} className="flex justify-between text-slate-300"><span>{k}</span><span>{v.toFixed(3)}</span></div>) : <p className="text-slate-500">No blendshape categories received.</p>}</div>
+            <div><p className="text-slate-400 font-semibold mb-1">Engineered features</p>{features && Object.entries(features).slice(0,32).map(([k,v])=><div key={k} className="flex justify-between text-slate-300"><span>{k}</span><span>{v.toFixed(3)}</span></div>)}</div>
+          </div>
+          <div className="grid sm:grid-cols-2 gap-3">
+            <div><p className="text-slate-400 font-semibold mb-1">8 scores before smoothing</p>{debugInfo?.beforeSmoothing && EMOTION_LABELS.map(k=><div key={k} className="flex justify-between text-slate-300"><span>{k}</span><span>{debugInfo.beforeSmoothing![k].toFixed(3)}</span></div>)}</div>
+            <div><p className="text-slate-400 font-semibold mb-1">8 scores after smoothing</p>{debugInfo?.afterSmoothing && EMOTION_LABELS.map(k=><div key={k} className="flex justify-between text-slate-300"><span>{k}</span><span>{debugInfo.afterSmoothing![k].toFixed(3)}</span></div>)}</div>
+          </div>
+          <button onClick={onResetEmotionProfile} className="rounded-lg bg-rose-950 border border-rose-800 px-3 py-2 text-xs text-rose-300 hover:bg-rose-900">Reset emotion profile</button>
         </div>}
       </div>
 

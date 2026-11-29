@@ -6,8 +6,8 @@
  *
  * Key considerations:
  * - FaceLandmarker must be initialised once and reused (expensive to create).
- * - detectForVideo must only be called when video.readyState >= 2 AND
- *   video.currentTime has changed since the last call (to avoid duplicate frames).
+ * - detectForVideo is called only when video.readyState >= 2, using a strictly
+ *   increasing performance.now() timestamp for every animation-frame detection.
  * - GPU delegate is tried first; CPU is used as fallback.
  * - outputFaceBlendshapes is enabled so facial expression scores (0 to 1)
  *   are available alongside landmarks on every detected frame.
@@ -100,21 +100,29 @@ export function closeFaceLandmarker(): void {
   }
 }
 
-let _lastVideoTime = -1;
+let _lastDetectionTimestamp = -Infinity;
+const _warnedMissingCategories = new Set<string>();
 
 /**
  * Run face landmark and blendshape detection on the current video frame.
- * Returns null if video is not ready or the frame hasn't changed.
+ * The supplied timestamp is forced to be strictly increasing as required by
+ * MediaPipe VIDEO mode. The caller schedules this once per animation frame.
  */
-export function detectFace(video: HTMLVideoElement): FaceLandmarkerResult | null {
+export function detectFace(
+  video: HTMLVideoElement,
+  timestamp = performance.now()
+): FaceLandmarkerResult | null {
   if (!_landmarker) return null;
   if (video.readyState < 2) return null;
-  if (video.currentTime === _lastVideoTime) return null;
 
-  _lastVideoTime = video.currentTime;
+  const safeTimestamp = Math.max(
+    Number.isFinite(timestamp) ? timestamp : performance.now(),
+    _lastDetectionTimestamp + 0.001
+  );
+  _lastDetectionTimestamp = safeTimestamp;
 
   try {
-    return _landmarker.detectForVideo(video, performance.now());
+    return _landmarker.detectForVideo(video, safeTimestamp);
   } catch (err) {
     console.error('[PulseCam] detectForVideo error:', err);
     return null;
@@ -122,27 +130,42 @@ export function detectFace(video: HTMLVideoElement): FaceLandmarkerResult | null
 }
 
 /**
- * Extract blendshape scores (0 to 1) from result.faceBlendshapes[0].categories
- * into a typed object keyed by categoryName.
+ * Extract all 52 canonical blendshape scores into a typed map.
+ * Missing categories are explicitly zero-filled and warned about once so a
+ * changed/incorrect MediaPipe category name cannot silently disable features.
  */
 export function extractBlendshapes(result: FaceLandmarkerResult): Blendshapes | null {
-  if (!result.faceBlendshapes || result.faceBlendshapes.length === 0) {
-    return null;
-  }
-  const categories = result.faceBlendshapes[0].categories;
-  if (!categories || categories.length === 0) {
-    return null;
-  }
-  const scores = Object.fromEntries(BLENDSHAPE_NAMES.map((name) => [name, 0])) as Blendshapes;
-  for (const cat of categories) {
-    if (cat.categoryName && (BLENDSHAPE_NAMES as readonly string[]).includes(cat.categoryName)) {
-      scores[cat.categoryName as BlendshapeName] = Math.max(0, Math.min(1, cat.score));
+  const categories = result?.faceBlendshapes?.[0]?.categories ?? [];
+  if (categories.length === 0) return null;
+
+  const scores = Object.fromEntries(
+    BLENDSHAPE_NAMES.map((name) => [name, 0])
+  ) as Blendshapes;
+  const received = new Set<string>();
+
+  for (const category of categories) {
+    const name = category?.categoryName;
+    if (!name) continue;
+    if ((BLENDSHAPE_NAMES as readonly string[]).includes(name)) {
+      const score = Number(category.score);
+      scores[name as BlendshapeName] = Number.isFinite(score)
+        ? Math.max(0, Math.min(1, score))
+        : 0;
+      received.add(name);
     }
   }
+
+  for (const name of BLENDSHAPE_NAMES) {
+    if (!received.has(name) && !_warnedMissingCategories.has(name)) {
+      _warnedMissingCategories.add(name);
+      console.warn(`[PulseCam] FaceLandmarker did not return blendshape "${name}"; defaulting it to 0.`);
+    }
+  }
+
   return scores;
 }
 
 /** Reset the frame tracker (call when stopping the camera). */
 export function resetFrameTracker(): void {
-  _lastVideoTime = -1;
+  _lastDetectionTimestamp = -Infinity;
 }
