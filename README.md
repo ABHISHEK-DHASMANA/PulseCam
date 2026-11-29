@@ -241,3 +241,30 @@ src/
     pos.test.ts
     vitals.test.ts
 ```
+
+---
+
+## Offline AI Companion (laptop and supported mobile browsers)
+
+PulseCam includes an optional local voice companion. It can accept typed messages or listen to a short microphone recording, reply using a local language model, and speak replies using a local voice model. The assistant is wired through [`@superactive/inbrowser-ai`](https://github.com/Superactive-AI/inbrowser-ai) (MIT), which provides browser-side Whisper speech recognition, Transformers.js text generation, and Kokoro speech synthesis.
+
+### What runs locally
+
+- **Conversation model:** Qwen2.5 0.5B Instruct (lighter option intended for phones) or Qwen2.5 1.5B Instruct (larger option for laptops with more memory).
+- **Speech recognition:** Whisper Base, with English or Hindi recognition selected before model setup.
+- **Spoken replies:** Kokoro-82M. The included Kokoro voice pack currently speaks English; Hindi recognition is available, but Hindi text replies should be used with spoken replies switched off.
+- **Turn-taking:** The user taps the microphone to start and taps Stop & Send when finished. Microphone audio is transcribed on the device.
+
+### First-time setup and offline use
+
+1. Open PulseCam over HTTPS in a browser that provides WebGPU and microphone access.
+2. Expand **Talk to PulseCam** and choose the lighter or larger Qwen model and recognition language.
+3. Press **Prepare offline AI** while connected to the internet. The model weights are downloaded from their public model repositories and cached in this browser profile. Depending on model choice, the initial download is roughly 1.0–1.3 GB (lighter pack) or 1.7–2.1 GB (larger pack); actual totals can vary with model revisions and browser caching.
+4. Once setup succeeds, the models run locally. The PWA app shell is cached by the service worker, and the model files are cached separately by the inference engines. On later launches, the app can work offline while the browser retains those caches.
+5. Install PulseCam from the browser's **Install app** / **Add to Home Screen** command to use it like an app on supported laptops and phones.
+
+No cloud chat, hosted inference endpoint, or browser Web Speech fallback is used. If WebGPU is unavailable, the assistant displays an explanatory message and does not send messages to a server. Some mobile browsers or devices may not have enough GPU memory or storage for the selected model; the lighter option is the recommended starting point on phones. Browsers may also evict cached files under storage pressure, so offline persistence cannot be guaranteed on every device.
+
+### Privacy and limitations
+
+Microphone recordings are processed in the browser and discarded after transcription. Chat history remains in component memory and is not uploaded. The assistant receives only the current displayed PulseCam estimates when the user sends a message. Camera-derived pulse/HRV values are approximate and are not medical measurements; facial expressions do not prove someone's internal emotional state. The assistant is not a medical diagnostic service. Kokoro's bundled voice is English-only; Whisper can transcribe English or Hindi.

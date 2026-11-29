@@ -12,6 +12,7 @@ import SpectrumChart from './SpectrumChart';
 import EmotionPanel from './EmotionPanel';
 import EmotionTimeline from './EmotionTimeline';
 import CalibrationWizard from './CalibrationWizard';
+import OfflineAssistantPanel from './OfflineAssistantPanel';
 import SessionSummary from './SessionSummary';
 import CompareMode from './CompareMode';
 import { useVitals } from '../hooks/useVitals';
@@ -307,6 +308,14 @@ export default function MeasurePage(): React.ReactElement {
           <CompareMode measuredBPM={smoothedBPM} />
         </div>
       </div>
+
+      <OfflineAssistantPanel
+        bpm={smoothedBPM}
+        rmssd={vitals?.rmssd ?? null}
+        breathingRPM={vitals?.breathingRPM ?? null}
+        emotion={emotion}
+        isRunning={isRunning}
+      />
 
       {/* Session summary modal */}
       {showSummary && lastSession && (
